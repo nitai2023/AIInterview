@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户表
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  username  String   @unique
+  password  String
+  role      UserRole @default(CANDIDATE)
+  avatar    String?
+  company   String?
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  positions  Position[]
+  interviews Interview[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  HR
+  CANDIDATE
+}
+
+// 岗位表
+model Position {
+  id         Int            @id @default(autoincrement())
+  title      String
+  department String?
+  jd         String
+  skills     String?
+  status     PositionStatus @default(ACTIVE)
+  inviteCode String?        @unique // 公开面试邀请码
+  createdBy  Int
+  creator    User           @relation(fields: [createdBy], references: [id])
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  questions  Question[]
+  interviews Interview[]
+
+  @@map("positions")
+}
+
+enum PositionStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+// 题目表
+model Question {
+  id         Int          @id @default(autoincrement())
+  positionId Int
+  position   Position     @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  content    String
+  type       QuestionType
+  difficulty Int          @default(3)
+  category   String?
+  followUps  String?
+  orderNum   Int          @default(0)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  answers Answer[]
+
+  @@map("questions")
+}
+
+enum QuestionType {
+  TECHNICAL
+  BEHAVIORAL
+  SITUATIONAL
+}
+
+// 面试表
+model Interview {
+  id             Int             @id @default(autoincrement())
+  positionId     Int
+  position       Position        @relation(fields: [positionId], references: [id])
+  candidateId    Int?            // 可选，公开链接面试时可能为空
+  candidate      User?           @relation(fields: [candidateId], references: [id])
+  candidateName  String?         // 未注册候选人姓名
+  candidateEmail String?         // 未注册候选人邮箱
+  candidatePhone String?         // 未注册候选人手机
+  status         InterviewStatus @default(PENDING)
+  inviteCode     String          @unique
+  inviteExpireAt DateTime?
+  startTime      DateTime?
+  endTime        DateTime?
+  duration       Int?
+  videoUrl       String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  answers Answer[]
+  report  Report?
+
+  @@map("interviews")
+}
+
+enum InterviewStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// 回答表
+model Answer {
+  id          Int       @id @default(autoincrement())
+  interviewId Int
+  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  questionId  Int
+  question    Question  @relation(fields: [questionId], references: [id])
+  content     String?
+  audioUrl    String?
+  followUps   String?
+  score       Int?
+  analysis    String?
+  duration    Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("answers")
+}
+
+// 报告表
+model Report {
+  id             Int       @id @default(autoincrement())
+  interviewId    Int       @unique
+  interview      Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  summary        String?
+  scores         String?
+  radar          String?
+  highlights     String?
+  recommendation String?
+  overallScore   Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("reports")
+}
