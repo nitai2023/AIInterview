@@ -99,6 +99,56 @@ const InterviewRoom = () => {
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
+  const transcriptRef = useRef<string>(''); // 用 ref 同步 transcript
+  const isSubmittingRef = useRef<boolean>(false); // 防止重复提交
+  const speechQueueRef = useRef<string[]>([]); // 语音队列
+  const isSpeakingRef = useRef<boolean>(false); // 是否正在播放语音
+  const preferredVoiceRef = useRef<SpeechSynthesisVoice | null>(null); // 优选语音
+
+  // 获取最佳中文语音
+  const getBestChineseVoice = useCallback(() => {
+    if (preferredVoiceRef.current) return preferredVoiceRef.current;
+    
+    const voices = window.speechSynthesis?.getVoices() || [];
+    // 优先选择这些更自然的语音
+    const preferredNames = [
+      'Microsoft Xiaoxiao Online', // 微软晓晓（最自然）
+      'Microsoft Yunxi Online',    // 微软云希
+      'Google 普通话',
+      'Tingting',                  // macOS 婷婷
+      'Sinji',                     // macOS
+    ];
+    
+    for (const name of preferredNames) {
+      const voice = voices.find(v => v.name.includes(name));
+      if (voice) {
+        preferredVoiceRef.current = voice;
+        return voice;
+      }
+    }
+    
+    // 找任意中文语音
+    const chineseVoice = voices.find(v => 
+      v.lang.includes('zh') || v.lang.includes('CN') || v.lang.includes('cmn')
+    );
+    if (chineseVoice) {
+      preferredVoiceRef.current = chineseVoice;
+      return chineseVoice;
+    }
+    
+    return null;
+  }, []);
+
+  // 初始化语音列表
+  useEffect(() => {
+    if ('speechSynthesis' in window) {
+      // 语音列表可能异步加载
+      window.speechSynthesis.onvoiceschanged = () => {
+        getBestChineseVoice();
+      };
+      getBestChineseVoice();
+    }
+  }, [getBestChineseVoice]);
 
   // 工具函数
   const genId = () => Math.random().toString(36).substring(2, 9);
@@ -113,8 +163,106 @@ const InterviewRoom = () => {
   const stopSpeaking = useCallback(() => {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
+      speechQueueRef.current = []; // 清空队列
+      isSpeakingRef.current = false;
       setIsSpeaking(false);
+      setCanListen(true);
     }
+  }, []);
+
+  // 播放队列中的下一条语音
+  const speakNext = useCallback(() => {
+    if (!('speechSynthesis' in window)) {
+      setCanListen(true);
+      return;
+    }
+
+    if (speechQueueRef.current.length === 0) {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setCanListen(true);
+      return;
+    }
+
+    const text = speechQueueRef.current.shift()!;
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    setCanListen(false);
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 0.95; // 稍慢一点更自然
+    utterance.pitch = 1.0; // 音调
+    
+    // 使用优选语音
+    const voice = getBestChineseVoice();
+    if (voice) {
+      utterance.voice = voice;
+    }
+
+    utterance.onend = () => {
+      // 播放完当前的，继续播放队列中的下一条
+      speakNext();
+    };
+
+    utterance.onerror = () => {
+      // 出错也继续播放下一条
+      speakNext();
+    };
+
+    window.speechSynthesis.speak(utterance);
+  }, [getBestChineseVoice]);
+
+  // 添加语音到队列
+  const addToSpeechQueue = useCallback((text: string) => {
+    speechQueueRef.current.push(text);
+    // 如果当前没有在播放，开始播放
+    if (!isSpeakingRef.current) {
+      speakNext();
+    }
+  }, [speakNext]);
+
+  // 打断当前语音并播放指定内容，播放完后执行回调
+  const speakWithCallback = useCallback((text: string, onComplete: () => void) => {
+    if (!('speechSynthesis' in window)) {
+      onComplete();
+      return;
+    }
+
+    // 打断当前语音并清空队列
+    window.speechSynthesis.cancel();
+    speechQueueRef.current = [];
+    
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    setCanListen(false);
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 0.95;
+    utterance.pitch = 1.0;
+    
+    // 使用优选语音
+    const voice = getBestChineseVoice();
+    if (voice) {
+      utterance.voice = voice;
+    }
+
+    utterance.onend = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setCanListen(true);
+      onComplete();
+    };
+
+    utterance.onerror = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setCanListen(true);
+      onComplete();
+    };
+
+    window.speechSynthesis.speak(utterance);
   }, []);
 
   // 初始化摄像头
@@ -277,7 +425,8 @@ const InterviewRoom = () => {
         }
       }
       if (finalTranscript) {
-        setTranscript(prev => prev + finalTranscript);
+        transcriptRef.current += finalTranscript;
+        setTranscript(transcriptRef.current);
       }
     };
 
@@ -307,7 +456,9 @@ const InterviewRoom = () => {
     }
 
     if (recognitionRef.current) {
+      transcriptRef.current = '';
       setTranscript('');
+      isSubmittingRef.current = false;
       try {
         recognitionRef.current.start();
         setIsListening(true);
@@ -319,26 +470,34 @@ const InterviewRoom = () => {
 
   // 停止语音识别并提交
   const stopListeningAndSubmit = useCallback(() => {
+    // 防止重复提交
+    if (isSubmittingRef.current) {
+      return;
+    }
+    
     if (recognitionRef.current && isListening) {
       recognitionRef.current.stop();
       setIsListening(false);
+      isSubmittingRef.current = true;
 
+      // 使用 ref 获取当前 transcript
       setTimeout(() => {
-        setTranscript(currentTranscript => {
-          if (currentTranscript.trim()) {
-            setMessages(prev => [...prev, {
-              id: genId(),
-              role: 'candidate',
-              content: currentTranscript,
-              timestamp: new Date(),
-            }]);
-            socketRef.current?.emit('candidateAnswer', { content: currentTranscript });
-            setCanListen(false);
-          } else {
-            message.warning('未检测到语音，请重新说话');
-          }
-          return '';
-        });
+        const currentTranscript = transcriptRef.current.trim();
+        if (currentTranscript) {
+          setMessages(prev => [...prev, {
+            id: genId(),
+            role: 'candidate',
+            content: currentTranscript,
+            timestamp: new Date(),
+          }]);
+          socketRef.current?.emit('candidateAnswer', { content: currentTranscript });
+          setCanListen(false);
+          transcriptRef.current = '';
+          setTranscript('');
+        } else {
+          message.warning('未检测到语音，请重新说话');
+          isSubmittingRef.current = false;
+        }
       }, 300);
     }
   }, [isListening]);
@@ -373,24 +532,14 @@ const InterviewRoom = () => {
         timestamp: new Date(),
       }]);
 
-      setCanListen(false);
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(data.content);
-        utterance.lang = 'zh-CN';
-        utterance.rate = 1.0;
-        utterance.onstart = () => setIsSpeaking(true);
-        utterance.onend = () => {
-          setIsSpeaking(false);
-          setCanListen(true);
-        };
-        utterance.onerror = () => {
-          setIsSpeaking(false);
-          setCanListen(true);
-        };
-        window.speechSynthesis.speak(utterance);
+      // 跳过追问的过场话：打断当前语音，播完后请求下一题
+      if (data.type === 'skip-transition') {
+        speakWithCallback(data.content, () => {
+          socket.emit('requestNextQuestion');
+        });
       } else {
-        setCanListen(true);
+        // 普通消息添加到语音队列，按顺序播放
+        addToSpeechQueue(data.content);
       }
     });
 

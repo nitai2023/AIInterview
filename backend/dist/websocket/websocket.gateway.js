@@ -198,12 +198,15 @@ let WebsocketGateway = class WebsocketGateway {
         if (!session)
             return;
         client.emit('aiMessage', {
-            type: 'transition',
+            type: 'skip-transition',
             content: '好的，让我们继续下一个问题。',
         });
-        setTimeout(() => {
-            void this.moveToNextQuestion(client, session);
-        }, 1000);
+    }
+    handleRequestNextQuestion(client) {
+        const session = this.interviewSessions.get(client.id);
+        if (!session)
+            return;
+        void this.moveToNextQuestion(client, session);
     }
     async moveToNextQuestion(client, session) {
         session.currentQuestionIndex++;
@@ -368,6 +371,13 @@ __decorate([
     __metadata("design:paramtypes", [socket_io_1.Socket]),
     __metadata("design:returntype", void 0)
 ], WebsocketGateway.prototype, "handleSkipFollowUp", null);
+__decorate([
+    (0, websockets_1.SubscribeMessage)('requestNextQuestion'),
+    __param(0, (0, websockets_1.ConnectedSocket)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [socket_io_1.Socket]),
+    __metadata("design:returntype", void 0)
+], WebsocketGateway.prototype, "handleRequestNextQuestion", null);
 __decorate([
     (0, websockets_1.SubscribeMessage)('leaveInterview'),
     __param(0, (0, websockets_1.ConnectedSocket)()),

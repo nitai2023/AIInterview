@@ -274,14 +274,20 @@ export class WebsocketGateway
     const session = this.interviewSessions.get(client.id);
     if (!session) return;
 
+    // 只发送过场话，等前端播放完后请求下一题
     client.emit('aiMessage', {
-      type: 'transition',
+      type: 'skip-transition',
       content: '好的，让我们继续下一个问题。',
     });
+  }
 
-    setTimeout(() => {
-      void this.moveToNextQuestion(client, session);
-    }, 1000);
+  // 前端过场话播放完毕，请求下一题
+  @SubscribeMessage('requestNextQuestion')
+  handleRequestNextQuestion(@ConnectedSocket() client: Socket) {
+    const session = this.interviewSessions.get(client.id);
+    if (!session) return;
+
+    void this.moveToNextQuestion(client, session);
   }
 
   // 移动到下一题

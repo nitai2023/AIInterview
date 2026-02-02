@@ -20,6 +20,7 @@ export declare class WebsocketGateway implements OnGatewayConnection, OnGatewayD
         audioUrl?: string;
     }): Promise<void>;
     handleSkipFollowUp(client: Socket): void;
+    handleRequestNextQuestion(client: Socket): void;
     private moveToNextQuestion;
     private endInterview;
     private saveAnswer;

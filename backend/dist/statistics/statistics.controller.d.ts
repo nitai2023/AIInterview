@@ -87,24 +87,24 @@ export declare class StatisticsController {
             userId: number;
         };
     }, limit?: string): Promise<{
-        id: number;
-        status: import("@prisma/client").$Enums.InterviewStatus;
-        createdAt: Date;
-        candidateName: string | null;
-        candidateEmail: string | null;
         position: {
             id: number;
             title: string;
         };
-        candidate: {
-            id: number;
-            email: string;
-            username: string;
-        } | null;
         report: {
             recommendation: string | null;
             overallScore: number | null;
         } | null;
+        id: number;
+        createdAt: Date;
+        status: import("@prisma/client").$Enums.InterviewStatus;
+        candidate: {
+            email: string;
+            username: string;
+            id: number;
+        } | null;
+        candidateName: string | null;
+        candidateEmail: string | null;
     }[]>;
     getFullStatistics(req: {
         user: {
@@ -164,24 +164,24 @@ export declare class StatisticsController {
             total: number;
         };
         recentInterviews: {
-            id: number;
-            status: import("@prisma/client").$Enums.InterviewStatus;
-            createdAt: Date;
-            candidateName: string | null;
-            candidateEmail: string | null;
             position: {
                 id: number;
                 title: string;
             };
-            candidate: {
-                id: number;
-                email: string;
-                username: string;
-            } | null;
             report: {
                 recommendation: string | null;
                 overallScore: number | null;
             } | null;
+            id: number;
+            createdAt: Date;
+            status: import("@prisma/client").$Enums.InterviewStatus;
+            candidate: {
+                email: string;
+                username: string;
+                id: number;
+            } | null;
+            candidateName: string | null;
+            candidateEmail: string | null;
         }[];
     }>;
 }
